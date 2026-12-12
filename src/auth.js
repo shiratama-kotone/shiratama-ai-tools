@@ -27,7 +27,7 @@ function renderAuthorizationPage(request, details, handle, errorMessage = "") {
   const redirectWarning = details.redirectIsLoopback
     ? `<p class="warning">接続先はこの端末内のアプリ（localhost）だよ。自分で起動したアプリの場合だけ許可してね。</p>`
     : "";
-  const scopes = (Array.isArray(details.scope) ? details.scope : []).filter(scope => scope === MCP_SCOPE);
+  const scopes = (Array.isArray(details.scope) ? details.scope : []).filter(scope => scope === MCP_SCOPE || scope === "offline_access");
   const scopeText = scopes.length ? scopes.map(escapeHtml).join(", ") : "許可できる権限がないよ";
   return `<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Shiratama AI Tools 認証</title><style>body{font-family:system-ui,sans-serif;max-width:560px;margin:40px auto;padding:0 20px;color:#333}main{border:1px solid #ddd;border-radius:14px;padding:24px}button{padding:11px 18px;border:0;border-radius:8px;font:inherit;cursor:pointer;margin:12px 8px 0 0}.approve{background:#ffc1e0}.deny{background:#eee}.error,.warning{color:#a22}.muted{color:#666;font-size:.92rem}</style></head><body><main><h1>Shiratama AI Tools</h1><h2>${name} からの接続</h2><p>${domain}</p><p>認証コードの接続先: <strong>${escapeHtml(details.redirectHost)}</strong></p>${redirectWarning}<p>要求されている権限: <strong>${scopeText}</strong></p><p class="muted">許可するとGitHubのログイン画面に移動するよ。GitHubアカウント「${OWNER_GITHUB_LOGIN}」本人だけが利用できるよ。</p>${errorMessage ? `<p class="error">${escapeHtml(errorMessage)}</p>` : ""}<form method="post" action="${action}"><input type="hidden" name="handle" value="${escapeHtml(handle)}"><input type="hidden" name="scope" value="${MCP_SCOPE}"><button class="approve" name="decision" value="approve">GitHubで認証して接続</button><button class="deny" name="decision" value="deny" formnovalidate>拒否</button></form></main></body></html>`;
 }
@@ -74,7 +74,9 @@ async function startGitHubAuthorization(request, env, oauth, handle, form) {
 
   let approved;
   try {
-    approved = await oauth.approveConsent(request, handle, { scope: [MCP_SCOPE] });
+    const grantedScopes = form.getAll("scope").map(String).filter(scope => scope === MCP_SCOPE || scope === "offline_access");
+    if (!grantedScopes.includes(MCP_SCOPE)) return new Response("Required mcp:read scope was not approved", { status: 400 });
+    approved = await oauth.approveConsent(request, handle, { scope: grantedScopes });
   } catch {
     return new Response("This authorization request has expired. Start again from ChatGPT.", { status: 400 });
   }
@@ -154,13 +156,13 @@ async function githubCallback(request, env) {
     const tokenResponse = await fetch("https://github.com/login/oauth/access_token", {
       method: "POST",
       headers: { Accept: "application/json", "Content-Type": "application/json" },
-      body: JSON.stringify({
+      body: new URLSearchParams({
         client_id: env.GITHUB_CLIENT_ID,
         client_secret: env.GITHUB_CLIENT_SECRET,
         code,
         redirect_uri: new URL(GITHUB_CALLBACK_PATH, url.origin).toString(),
         code_verifier: data.verifier
-      })
+      }).toString()
     });
     tokenData = await tokenResponse.json();
     if (!tokenResponse.ok || !tokenData.access_token || tokenData.error) {
@@ -195,7 +197,7 @@ async function githubCallback(request, env) {
       request: original,
       userId: "owner",
       metadata: { githubLogin: OWNER_GITHUB_LOGIN },
-      scope: [MCP_SCOPE],
+      scope: original.scope,
       props: { userId: "owner", githubId: OWNER_GITHUB_ID, githubLogin: OWNER_GITHUB_LOGIN }
     });
     headers.set("Location", completed.redirectTo);

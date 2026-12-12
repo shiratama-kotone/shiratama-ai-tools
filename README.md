@@ -42,7 +42,7 @@ Both remain disabled. OAuth authenticates the owner, but message/DM sending stil
 
 The Worker uses one OAuth provider in the same Worker. It does not create a second Worker. OAuth state, clients, grants, access tokens and refresh tokens are stored in a dedicated Cloudflare KV namespace bound as `OAUTH_KV`.
 
-The `/authorize` page shows the requesting MCP client, its domain, redirect host and requested MCP scope. After consent, the browser signs in through GitHub OAuth with PKCE. The callback checks both the immutable GitHub user ID and login against the single allowed owner before issuing an MCP token. The temporary GitHub access token is used only to verify `/user` and is never stored in KV or passed to MCP tools. The GitHub OAuth app requests only the `read:user` scope; it does not request repository access.
+The `/authorize` page shows the requesting MCP client, its domain, redirect host and requested MCP scope. After consent, the browser signs in through GitHub OAuth with PKCE. The callback checks both the immutable GitHub user ID and login against the single allowed owner before issuing an MCP token. The temporary GitHub access token is used only to verify `/user` and is never stored in KV or passed to MCP tools. The GitHub OAuth app requests only the `read:user` scope; it does not request repository access. MCP refresh-token support is granted only when the connecting MCP client requests `offline_access`.
 
 Required GitHub OAuth app settings (set directly in Cloudflare Dashboard → Workers & Pages → shiratama-ai-tools → Settings → Variables and Secrets):
 

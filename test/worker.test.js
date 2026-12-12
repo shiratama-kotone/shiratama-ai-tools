@@ -23,7 +23,7 @@ function oauthMock(overrides = {}) {
     parseAuthRequest: async () => ({ clientId: "test-client", scope: ["mcp:read"], redirectUri: "https://chatgpt.com/callback", state: "client-state", issuer: "https://mcp.shiratama-kotone.jp" }),
     describeConsent: async () => ({ clientName: "ChatGPT", clientDomain: "chatgpt.com", redirectHost: "chatgpt.com", redirectIsLoopback: false, scope: ["mcp:read"] }),
     beginConsent: async () => { calls.begin++; return { handle: "consent-handle", headers: new Headers({ "Set-Cookie": "oauth-consent=test; Secure; HttpOnly; SameSite=Lax" }) }; },
-    approveConsent: async (_request, handle, options) => { calls.approve++; assert.equal(handle, "consent-handle"); assert.deepEqual(options.scope, ["mcp:read"]); return { request: { clientId: "test-client", scope: ["mcp:read"], redirectUri: "https://chatgpt.com/callback", state: "client-state", issuer: "https://mcp.shiratama-kotone.jp" }, headers: new Headers() }; },
+    approveConsent: async (_request, handle, options) => { calls.approve++; assert.equal(handle, "consent-handle"); assert.ok(options.scope.includes("mcp:read")); return { request: { clientId: "test-client", scope: options.scope, redirectUri: "https://chatgpt.com/callback", state: "client-state", issuer: "https://mcp.shiratama-kotone.jp" }, headers: new Headers() }; },
     denyConsent: async (_request, handle) => { calls.deny++; assert.equal(handle, "consent-handle"); return { redirectTo: "https://chatgpt.com/callback?error=access_denied", headers: new Headers() }; },
     beginUpstream: async (_request, options) => { calls.upstream++; assert.ok(options.data.verifier.length >= 43); return { state: "github-state", headers: options.headers }; },
     finishUpstream: async () => { calls.finish++; return { request: { clientId: "test-client", scope: ["mcp:read"], redirectUri: "https://chatgpt.com/callback", state: "client-state", issuer: "https://mcp.shiratama-kotone.jp" }, data: { verifier: "test-verifier" }, headers: new Headers() }; },
@@ -154,10 +154,10 @@ test("callback exchanges GitHub code and grants MCP only to the registered owner
   globalThis.fetch = async (url, init = {}) => {
     requests.push({ url: String(url), init });
     if (String(url) === "https://github.com/login/oauth/access_token") {
-      const body = JSON.parse(init.body);
-      assert.equal(body.code, "github-code");
-      assert.equal(body.code_verifier, "test-verifier");
-      assert.equal(body.client_secret, "test-client-secret");
+      const body = new URLSearchParams(init.body);
+      assert.equal(body.get("code"), "github-code");
+      assert.equal(body.get("code_verifier"), "test-verifier");
+      assert.equal(body.get("client_secret"), "test-client-secret");
       return Response.json({ access_token: "temporary-github-token", token_type: "bearer", scope: "read:user" });
     }
     if (String(url) === "https://api.github.com/user") {
